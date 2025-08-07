@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bestaande races</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>Cyclist site</h1>
+  </header>
+
+  <main>
+    <section>
+      <h2>Bestaande races</h2>
+      <ul id="races-lijst"></ul>
+    </section>
+
+    <section>
+      <a href="aanmaken.html">
+        <button>Nieuwe race aanmaken</button>
+      </a>
+    </section>
+  </main>
+
+ <script>
+  function getRaces() {
+    return JSON.parse(localStorage.getItem("races") || "[]");
+  }
+
+  function saveRaces(races) {
+    localStorage.setItem("races", JSON.stringify(races));
+  }
+
+  function verwijderRace(id) {
+    if (confirm("Weet je zeker dat je deze race wilt verwijderen?")) {
+      const races = getRaces().filter(race => race.id !== id);
+      saveRaces(races);
+      toonRaces();
+    }
+  }
+
+  function toonRaces() {
+    const races = getRaces();
+    const lijst = document.getElementById("races-lijst");
+    lijst.innerHTML = "";
+
+    if (races.length === 0) {
+      lijst.innerHTML = "<li>Geen races aangemaakt.</li>";
+      return;
+    }
+
+    races.forEach(race => {
+      const li = document.createElement("li");
+      li.innerHTML = `
+        <div>
+          <strong>${race.naam}</strong> – Aangemaakt op: ${race.aanmaakDatum} – Type: ${race.type}
+        </div>
+        <button onclick="window.location.href='etappebeheer.html?id=${race.id}'">Verdergaan</button>
+        <button onclick="verwijderRace('${race.id}')">Verwijderen</button>
+      `;
+      lijst.appendChild(li);
+    });
+  }
+
+  toonRaces();
+</script>
+</body>
+</html>

@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Klassement</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>Klassement</h1>
+    <a href="index.html">← Terug naar overzicht</a>
+    <span id="race-title" style="margin-left:2em;"></span>
+  </header>
+
+  <main>
+    <div style="margin:1em 0;">
+      <button onclick="sortKlassement('totaalBeurten')">Sorteer op Algemeen (beurten)</button>
+      <button onclick="sortKlassement('totaal')">Sorteer op Punten</button>
+      <button onclick="sortKlassement('totaalBerg')">Sorteer op Berg</button>
+    </div>
+    <div id="klassement-container"></div>
+  </main>
+
+  <script>
+    // Ophalen race
+    const params = new URLSearchParams(window.location.search);
+    const raceId = params.get("id");
+    const races = JSON.parse(localStorage.getItem("races") || "[]");
+    const race = races.find(r => r.id === raceId);
+    const klassementContainer = document.getElementById("klassement-container");
+    const raceTitle = document.getElementById("race-title");
+
+    if (!race) {
+      klassementContainer.innerHTML = "<p>Race niet gevonden.</p>";
+      throw new Error("Race niet gevonden.");
+    }
+    raceTitle.textContent = `Race: ${race.naam}`;
+
+    function berekenKlassement() {
+      // Init klassement
+      const klassement = {};
+      race.deelnemers.forEach(d => {
+        klassement[d.naam] = {
+          totaalBeurten: 0,
+          totaalSprint: 0,
+          totaalBerg: 0,
+          totaalEindsprint: 0,
+          totaalEindsprintBerg: 0,
+          totaal: 0
+        };
+      });
+
+      // Loop over alle etappes
+      race.etappes.forEach(etappe => {
+        // Beurten (tijd)
+        if (etappe.tijden) {
+          race.deelnemers.forEach(d => {
+            klassement[d.naam].totaalBeurten += parseInt(etappe.tijden[d.naam] || 0, 10);
+          });
+        }
+        // Tussensprints
+        if (etappe.puntenConfig && etappe.puntenConfig.tussensprints && etappe.puntenInvoer && etappe.puntenInvoer.tussensprints) {
+          etappe.puntenConfig.tussensprints.forEach((ts, tsIndex) => {
+            if (etappe.puntenInvoer.tussensprints[tsIndex]) {
+              etappe.puntenInvoer.tussensprints[tsIndex].forEach((naam, plaats) => {
+                if (naam && klassement[naam]) {
+                  klassement[naam].totaalSprint += ts.punten[plaats] || 0;
+                }
+              });
+            }
+          });
+        }
+        // Bergen
+        if (etappe.puntenConfig && etappe.puntenConfig.bergen && etappe.puntenInvoer && etappe.puntenInvoer.bergen) {
+          etappe.puntenConfig.bergen.forEach((bg, bgIndex) => {
+            if (etappe.puntenInvoer.bergen[bgIndex]) {
+              etappe.puntenInvoer.bergen[bgIndex].forEach((naam, plaats) => {
+                if (naam && klassement[naam]) {
+                  klassement[naam].totaalBerg += bg.punten[plaats] || 0;
+                }
+              });
+            }
+          });
+        }
+        // Eindsprint sprintpunten
+        if (etappe.puntenConfig && etappe.puntenConfig.eindsprint && etappe.puntenInvoer && etappe.puntenInvoer.eindsprint && etappe.puntenInvoer.eindsprint.sprint) {
+          etappe.puntenConfig.eindsprint.sprintPunten.forEach((punten, plaats) => {
+            const naam = etappe.puntenInvoer.eindsprint.sprint[plaats];
+            if (naam && klassement[naam]) {
+              klassement[naam].totaalEindsprint += punten || 0;
+            }
+          });
+        }
+        // Eindsprint bergpunten
+        if (etappe.puntenConfig && etappe.puntenConfig.eindsprint && etappe.puntenConfig.eindsprint.heeftBerg && etappe.puntenInvoer && etappe.puntenInvoer.eindsprint && etappe.puntenInvoer.eindsprint.berg) {
+          etappe.puntenConfig.eindsprint.bergPunten.forEach((punten, plaats) => {
+            const naam = etappe.puntenInvoer.eindsprint.berg[plaats];
+            if (naam && klassement[naam]) {
+              klassement[naam].totaalEindsprintBerg += punten || 0;
+            }
+          });
+        }
+      });
+
+      // Totaal (punten bij elkaar optellen, beurten apart)
+      race.deelnemers.forEach(d => {
+        klassement[d.naam].totaal =
+          klassement[d.naam].totaalSprint +
+          klassement[d.naam].totaalBerg +
+          klassement[d.naam].totaalEindsprint +
+          klassement[d.naam].totaalEindsprintBerg;
+      });
+
+      return klassement;
+    }
+
+    // Default sortering: algemeen (beurten, oplopend)
+    let huidigeSort = "totaalBeurten";
+
+    function sortKlassement(veld) {
+      huidigeSort = veld;
+      renderKlassement();
+    }
+
+    function renderKlassement() {
+      const klassement = berekenKlassement();
+      // Maak een array van deelnemers met hun data
+      const deelnemersArr = race.deelnemers.map(d => ({
+        naam: d.naam,
+        ...klassement[d.naam]
+      }));
+
+      // Sorteer op gekozen veld
+      deelnemersArr.sort((a, b) => {
+        if (huidigeSort === "totaalBeurten") {
+          // Minder beurten is beter
+          return a.totaalBeurten - b.totaalBeurten;
+        } else {
+          // Meer punten is beter
+          return b[huidigeSort] - a[huidigeSort];
+        }
+      });
+
+      // Bereken minimum beurten voor normalisatie
+      let minBeurten = Infinity;
+      deelnemersArr.forEach(d => {
+        if (d.totaalBeurten < minBeurten) minBeurten = d.totaalBeurten;
+      });
+
+      let html = `<h2>Klassement</h2>
+      <table border="1" cellpadding="6" style="border-collapse:collapse;">
+        <tr>
+          <th>Deelnemer</th>
+          <th>Algemeen<br><small>(beurten, lager is beter)</small></th>
+          <th>Punten (totaal)</th>
+          <th>Berg</th>
+        </tr>`;
+      deelnemersArr.forEach(d => {
+        const normBeurten = d.totaalBeurten - minBeurten;
+        html += `<tr>
+          <td>${d.naam}</td>
+          <td>${normBeurten}</td>
+          <td>${d.totaal}</td>
+          <td>${d.totaalBerg}</td>
+        </tr>`;
+      });
+      html += `</table>`;
+      klassementContainer.innerHTML = html;
+    }
+
+    renderKlassement();
+  </script>
+
+  <style>
+    #klassement-container {
+      background: #fff;
+      border: 1px solid #bbb;
+      border-radius: 8px;
+      padding: 1em;
+      margin-top: 2em;
+    }
+    #klassement-container table {
+      width: 100%;
+      margin-top: 1em;
+    }
+    #klassement-container th, #klassement-container td {
+      text-align: center;
+    }
+    button {
+      margin-right: 0.5em;
+      margin-bottom: 0.5em;
+    }
+  </style>
+</body>
+</html>

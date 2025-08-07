@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Etappebeheer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>Etappebeheer</h1>
+    <a href="index.html">← Terug naar overzicht</a>
+    <button id="btn-klassement" style="margin-left:2em;">Bekijk klassement</button>
+  </header>
+
+  <main>
+    <div id="etappe-container"></div>
+  </main>
+
+  <script>
+    // Ophalen race en etappes
+    const params = new URLSearchParams(window.location.search);
+    const raceId = params.get("id");
+    const races = JSON.parse(localStorage.getItem("races") || "[]");
+    const race = races.find(r => r.id === raceId);
+    const etappeContainer = document.getElementById("etappe-container");
+
+    // Zet de knop functionaliteit pas NA het controleren of de race bestaat!
+    if (!race) {
+      etappeContainer.innerHTML = "<p>Race niet gevonden.</p>";
+      throw new Error("Race niet gevonden.");
+    }
+
+    document.getElementById("btn-klassement").addEventListener("click", function() {
+      window.location.href = "ranking.html?id=" + encodeURIComponent(raceId);
+    });
+
+    function saveRace() {
+      const index = races.findIndex(r => r.id === race.id);
+      races[index] = race;
+      localStorage.setItem("races", JSON.stringify(races));
+    }
+
+    function renderEtappes() {
+      etappeContainer.innerHTML = "";
+      if (!race.etappes || race.etappes.length === 0) {
+        etappeContainer.innerHTML = "<p>Geen etappes gevonden.</p>";
+        return;
+      }
+
+      race.etappes.forEach((etappe, etappeIndex) => {
+        const div = document.createElement("div");
+        div.className = "etappe-blok";
+        div.innerHTML = `<h2>${etappe.naam} (${etappe.type})</h2>
+          <p><strong>Datum:</strong> ${etappe.datum || "-"}</p>
+          ${etappe.foto ? `<img src="${etappe.foto}" alt="Foto van ${etappe.naam}" style="max-width:120px;max-height:80px;margin-bottom:10px;"><br>` : ""}
+        `;
+
+        // Controle: is deze etappe afgewerkt?
+        const isAfgewerkt = !!(etappe.tijden && Object.keys(etappe.tijden).length === race.deelnemers.length);
+
+        if (isAfgewerkt) {
+          // Toon enkel de ingevulde gegevens, niet meer aanpasbaar
+          const tijdDiv = document.createElement("div");
+          tijdDiv.innerHTML = `<strong>Beurten per renner:</strong><br>`;
+          race.deelnemers.forEach(deelnemer => {
+            tijdDiv.innerHTML += `${deelnemer.naam}: <b>${etappe.tijden[deelnemer.naam]}</b><br>`;
+          });
+          div.appendChild(tijdDiv);
+
+          // Tussensprints
+          if (etappe.puntenConfig && etappe.puntenConfig.tussensprints && etappe.puntenConfig.tussensprints.length > 0) {
+            etappe.puntenConfig.tussensprints.forEach((ts, tsIndex) => {
+              const tsDiv = document.createElement("div");
+              tsDiv.innerHTML = `<strong>Tussensprint: ${ts.categorie}</strong><br>`;
+              if (etappe.puntenInvoer && etappe.puntenInvoer.tussensprints && etappe.puntenInvoer.tussensprints[tsIndex]) {
+                etappe.puntenInvoer.tussensprints[tsIndex].forEach((naam, plaats) => {
+                  if (naam) {
+                    tsDiv.innerHTML += `Plaats ${plaats + 1}: <b>${naam}</b> (${ts.punten[plaats] || 0} pt)<br>`;
+                  }
+                });
+              }
+              div.appendChild(tsDiv);
+            });
+          }
+
+          // Bergen
+          if (etappe.puntenConfig && etappe.puntenConfig.bergen && etappe.puntenConfig.bergen.length > 0) {
+            etappe.puntenConfig.bergen.forEach((bg, bgIndex) => {
+              const bgDiv = document.createElement("div");
+              bgDiv.innerHTML = `<strong>Berg: ${bg.categorie}</strong><br>`;
+              if (etappe.puntenInvoer && etappe.puntenInvoer.bergen && etappe.puntenInvoer.bergen[bgIndex]) {
+                etappe.puntenInvoer.bergen[bgIndex].forEach((naam, plaats) => {
+                  if (naam) {
+                    bgDiv.innerHTML += `Plaats ${plaats + 1}: <b>${naam}</b> (${bg.punten[plaats] || 0} pt)<br>`;
+                  }
+                });
+              }
+              div.appendChild(bgDiv);
+            });
+          }
+
+          // Eindsprint
+          if (etappe.puntenConfig && etappe.puntenConfig.eindsprint) {
+            const eindDiv = document.createElement("div");
+            eindDiv.innerHTML = `<strong>Eindsprint (sprintpunten)</strong><br>`;
+            if (etappe.puntenInvoer && etappe.puntenInvoer.eindsprint && etappe.puntenInvoer.eindsprint.sprint) {
+              etappe.puntenInvoer.eindsprint.sprint.forEach((naam, plaats) => {
+                if (naam) {
+                  eindDiv.innerHTML += `Plaats ${plaats + 1}: <b>${naam}</b> (${etappe.puntenConfig.eindsprint.sprintPunten[plaats] || 0} pt)<br>`;
+                }
+              });
+            }
+            div.appendChild(eindDiv);
+
+            if (etappe.puntenConfig.eindsprint.heeftBerg) {
+              const eindBergDiv = document.createElement("div");
+              eindBergDiv.innerHTML = `<strong>Eindsprint (bergpunten)</strong><br>`;
+              if (etappe.puntenInvoer && etappe.puntenInvoer.eindsprint && etappe.puntenInvoer.eindsprint.berg) {
+                etappe.puntenInvoer.eindsprint.berg.forEach((naam, plaats) => {
+                  if (naam) {
+                    eindBergDiv.innerHTML += `Plaats ${plaats + 1}: <b>${naam}</b> (${etappe.puntenConfig.eindsprint.bergPunten[plaats] || 0} pt)<br>`;
+                  }
+                });
+              }
+              div.appendChild(eindBergDiv);
+            }
+          }
+
+          // Label dat deze etappe is afgewerkt
+          div.innerHTML += `<div style="color:green;font-weight:bold;margin-top:1em;">Deze rit is afgewerkt en niet meer aanpasbaar.</div>`;
+        } else {
+          // Formulier voor punten en tijden per deelnemer
+          const form = document.createElement("form");
+          form.className = "punten-form";
+
+          // Tijd per deelnemer (beurten)
+          const tijdDiv = document.createElement("div");
+          tijdDiv.innerHTML = `<strong>Beurten per renner (lager is beter):</strong>`;
+          race.deelnemers.forEach(deelnemer => {
+            const tijdInput = document.createElement("input");
+            tijdInput.type = "number";
+            tijdInput.min = 0;
+            tijdInput.step = 1;
+            tijdInput.style.width = "60px";
+            tijdInput.name = `tijd_${deelnemer.naam}`;
+            tijdInput.value = (etappe.tijden && typeof etappe.tijden[deelnemer.naam] !== "undefined") ? etappe.tijden[deelnemer.naam] : "";
+            const label = document.createElement("label");
+            label.style.marginRight = "10px";
+            label.textContent = deelnemer.naam + ": ";
+            label.appendChild(tijdInput);
+            tijdDiv.appendChild(label);
+          });
+          form.appendChild(tijdDiv);
+          form.appendChild(document.createElement("br"));
+
+          // Tussensprints: koppel punten aan renners
+          if (etappe.puntenConfig && etappe.puntenConfig.tussensprints && etappe.puntenConfig.tussensprints.length > 0) {
+            etappe.puntenConfig.tussensprints.forEach((ts, tsIndex) => {
+              const tsDiv = document.createElement("div");
+              tsDiv.innerHTML = `<strong>Tussensprint: ${ts.categorie}</strong>`;
+              for (let plaats = 0; plaats < ts.aantal; plaats++) {
+                const select = document.createElement("select");
+                select.name = `ts_${tsIndex}_renner_${plaats}`;
+                const defaultOpt = document.createElement("option");
+                defaultOpt.value = "";
+                defaultOpt.textContent = `Plaats ${plaats + 1} (geen)`;
+                select.appendChild(defaultOpt);
+                race.deelnemers.forEach(deelnemer => {
+                  const opt = document.createElement("option");
+                  opt.value = deelnemer.naam;
+                  opt.textContent = deelnemer.naam;
+                  select.appendChild(opt);
+                });
+                // Vooraf ingevuld?
+                if (etappe.puntenInvoer && etappe.puntenInvoer.tussensprints && etappe.puntenInvoer.tussensprints[tsIndex] && etappe.puntenInvoer.tussensprints[tsIndex][plaats]) {
+                  select.value = etappe.puntenInvoer.tussensprints[tsIndex][plaats];
+                }
+                tsDiv.appendChild(select);
+                tsDiv.innerHTML += ` <span style="color:#888;">(${ts.punten[plaats] || 0} pt)</span> `;
+              }
+              form.appendChild(tsDiv);
+              form.appendChild(document.createElement("br"));
+            });
+          }
+
+          // Bergen: koppel punten aan renners
+          if (etappe.puntenConfig && etappe.puntenConfig.bergen && etappe.puntenConfig.bergen.length > 0) {
+            etappe.puntenConfig.bergen.forEach((bg, bgIndex) => {
+              const bgDiv = document.createElement("div");
+              bgDiv.innerHTML = `<strong>Berg: ${bg.categorie}</strong>`;
+              for (let plaats = 0; plaats < bg.aantal; plaats++) {
+                const select = document.createElement("select");
+                select.name = `bg_${bgIndex}_renner_${plaats}`;
+                const defaultOpt = document.createElement("option");
+                defaultOpt.value = "";
+                defaultOpt.textContent = `Plaats ${plaats + 1} (geen)`;
+                select.appendChild(defaultOpt);
+                race.deelnemers.forEach(deelnemer => {
+                  const opt = document.createElement("option");
+                  opt.value = deelnemer.naam;
+                  opt.textContent = deelnemer.naam;
+                  select.appendChild(opt);
+                });
+                // Vooraf ingevuld?
+                if (etappe.puntenInvoer && etappe.puntenInvoer.bergen && etappe.puntenInvoer.bergen[bgIndex] && etappe.puntenInvoer.bergen[bgIndex][plaats]) {
+                  select.value = etappe.puntenInvoer.bergen[bgIndex][plaats];
+                }
+                bgDiv.appendChild(select);
+                bgDiv.innerHTML += ` <span style="color:#888;">(${bg.punten[plaats] || 0} pt)</span> `;
+              }
+              form.appendChild(bgDiv);
+              form.appendChild(document.createElement("br"));
+            });
+          }
+
+          // Eindsprint - sprintpunten
+          if (etappe.puntenConfig && etappe.puntenConfig.eindsprint) {
+            const eindDiv = document.createElement("div");
+            eindDiv.innerHTML = `<strong>Eindsprint (sprintpunten)</strong>`;
+            for (let plaats = 0; plaats < etappe.puntenConfig.eindsprint.sprintAantal; plaats++) {
+              const select = document.createElement("select");
+              select.name = `eind_sprint_renner_${plaats}`;
+              const defaultOpt = document.createElement("option");
+              defaultOpt.value = "";
+              defaultOpt.textContent = `Plaats ${plaats + 1} (geen)`;
+              select.appendChild(defaultOpt);
+              race.deelnemers.forEach(deelnemer => {
+                const opt = document.createElement("option");
+                opt.value = deelnemer.naam;
+                opt.textContent = deelnemer.naam;
+                select.appendChild(opt);
+              });
+              // Vooraf ingevuld?
+              if (etappe.puntenInvoer && etappe.puntenInvoer.eindsprint && etappe.puntenInvoer.eindsprint.sprint && etappe.puntenInvoer.eindsprint.sprint[plaats]) {
+                select.value = etappe.puntenInvoer.eindsprint.sprint[plaats];
+              }
+              eindDiv.appendChild(select);
+              eindDiv.innerHTML += ` <span style="color:#888;">(${etappe.puntenConfig.eindsprint.sprintPunten[plaats] || 0} pt)</span> `;
+            }
+            form.appendChild(eindDiv);
+            form.appendChild(document.createElement("br"));
+
+            // Eindsprint - bergpunten (optioneel)
+            if (etappe.puntenConfig.eindsprint.heeftBerg) {
+              const eindBergDiv = document.createElement("div");
+              eindBergDiv.innerHTML = `<strong>Eindsprint (bergpunten)</strong>`;
+              for (let plaats = 0; plaats < etappe.puntenConfig.eindsprint.bergAantal; plaats++) {
+                const select = document.createElement("select");
+                select.name = `eind_berg_renner_${plaats}`;
+                const defaultOpt = document.createElement("option");
+                defaultOpt.value = "";
+                defaultOpt.textContent = `Plaats ${plaats + 1} (geen)`;
+                select.appendChild(defaultOpt);
+                race.deelnemers.forEach(deelnemer => {
+                  const opt = document.createElement("option");
+                  opt.value = deelnemer.naam;
+                  opt.textContent = deelnemer.naam;
+                  select.appendChild(opt);
+                });
+                // Vooraf ingevuld?
+                if (etappe.puntenInvoer && etappe.puntenInvoer.eindsprint && etappe.puntenInvoer.eindsprint.berg && etappe.puntenInvoer.eindsprint.berg[plaats]) {
+                  select.value = etappe.puntenInvoer.eindsprint.berg[plaats];
+                }
+                eindBergDiv.appendChild(select);
+                eindBergDiv.innerHTML += ` <span style="color:#888;">(${etappe.puntenConfig.eindsprint.bergPunten[plaats] || 0} pt)</span> `;
+              }
+              form.appendChild(eindBergDiv);
+              form.appendChild(document.createElement("br"));
+            }
+          }
+
+          // Opslaan knop
+          const saveBtn = document.createElement("button");
+          saveBtn.type = "submit";
+          saveBtn.textContent = "Punten & beurten opslaan";
+          form.appendChild(saveBtn);
+
+          form.onsubmit = function(ev) {
+            ev.preventDefault();
+
+            // Tijd per renner opslaan (beurten)
+            if (!etappe.tijden) etappe.tijden = {};
+            race.deelnemers.forEach(d => {
+              let beurt = parseInt(form[`tijd_${d.naam}`].value, 10);
+              if (isNaN(beurt)) beurt = 0;
+              etappe.tijden[d.naam] = beurt;
+            });
+
+            // Eindsprint winnaar bepalen (eerste in eindsprint)
+            let winnaarEindsprint = null;
+            if (
+              etappe.puntenConfig &&
+              etappe.puntenConfig.eindsprint &&
+              form["eind_sprint_renner_0"] &&
+              form["eind_sprint_renner_0"].value
+            ) {
+              winnaarEindsprint = form["eind_sprint_renner_0"].value;
+            }
+
+            // Iedereen behalve de winnaar van de eindsprint krijgt +1 beurt
+            race.deelnemers.forEach(d => {
+              if (d.naam !== winnaarEindsprint) {
+                etappe.tijden[d.naam] += 1;
+              }
+            });
+
+            // Tussensprints
+            if (!etappe.puntenInvoer) etappe.puntenInvoer = { tussensprints: [], bergen: [], eindsprint: {sprint:[], berg:[]} };
+
+            if (etappe.puntenConfig && etappe.puntenConfig.tussensprints) {
+              etappe.puntenInvoer.tussensprints = etappe.puntenConfig.tussensprints.map((ts, tsIndex) => {
+                const arr = [];
+                for (let plaats = 0; plaats < ts.aantal; plaats++) {
+                  arr[plaats] = form[`ts_${tsIndex}_renner_${plaats}`].value || "";
+                }
+                return arr;
+              });
+            }
+
+            // Bergen
+            if (etappe.puntenConfig && etappe.puntenConfig.bergen) {
+              etappe.puntenInvoer.bergen = etappe.puntenConfig.bergen.map((bg, bgIndex) => {
+                const arr = [];
+                for (let plaats = 0; plaats < bg.aantal; plaats++) {
+                  arr[plaats] = form[`bg_${bgIndex}_renner_${plaats}`].value || "";
+                }
+                return arr;
+              });
+            }
+
+            // Eindsprint sprintpunten
+            if (etappe.puntenConfig && etappe.puntenConfig.eindsprint) {
+              etappe.puntenInvoer.eindsprint.sprint = [];
+              for (let plaats = 0; plaats < etappe.puntenConfig.eindsprint.sprintAantal; plaats++) {
+                etappe.puntenInvoer.eindsprint.sprint[plaats] = form[`eind_sprint_renner_${plaats}`].value || "";
+              }
+              // Eindsprint bergpunten
+              if (etappe.puntenConfig.eindsprint.heeftBerg) {
+                etappe.puntenInvoer.eindsprint.berg = [];
+                for (let plaats = 0; plaats < etappe.puntenConfig.eindsprint.bergAantal; plaats++) {
+                  etappe.puntenInvoer.eindsprint.berg[plaats] = form[`eind_berg_renner_${plaats}`].value || "";
+                }
+              }
+            }
+
+            saveRace();
+            alert("Punten en beurten opgeslagen! (Winnaar eindsprint krijgt geen +1 beurt, anderen wel)");
+            renderEtappes(); // Herlaad zodat formulier verdwijnt
+          };
+
+          div.appendChild(form);
+        }
+
+        etappeContainer.appendChild(div);
+      });
+    }
+
+    renderEtappes();
+  </script>
+
+  <style>
+    .etappe-blok {
+      border: 1px solid #ccc;
+      padding: 1em;
+      margin-bottom: 2em;
+      border-radius: 8px;
+      background: #f9f9f9;
+    }
+    label {
+      font-weight: normal;
+    }
+    input[type="number"], input[type="text"], select {
+      margin-right: 8px;
+    }
+    button {
+      padding: 0.5em 1em;
+      font-size: 1em;
+      margin-top: 1em;
+    }
+    img {
+      display: block;
+      margin-bottom: 1em;
+    }
+  </style>
+</body>
+</html>

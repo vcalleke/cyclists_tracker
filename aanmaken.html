@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Race aanmaken</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>Nieuwe race aanmaken</h1>
+  </header>
+
+  <main>
+    <form id="race-form">
+      <label>
+        Naam van de race:
+        <input type="text" id="race-naam" required />
+      </label>
+
+      <label>
+        Type:
+        <select id="race-type" required>
+          <option value="eendaags">Eendaags</option>
+          <option value="meerdaags">Meerdaags</option>
+        </select>
+      </label>
+
+      <button type="submit">Race aanmaken</button>
+    </form>
+  </main>
+
+  <script>
+    function getRaces() {
+      return JSON.parse(localStorage.getItem("races") || "[]");
+    }
+
+    function saveRaces(races) {
+      localStorage.setItem("races", JSON.stringify(races));
+    }
+
+    document.getElementById("race-form").addEventListener("submit", function (e) {
+      e.preventDefault();
+
+      const naam = document.getElementById("race-naam").value.trim();
+      const type = document.getElementById("race-type").value;
+      const datum = new Date().toISOString().split("T")[0];
+      const id = "race_" + Date.now();
+
+      const nieuweRace = {
+        id,
+        naam,
+        type,
+        aanmaakDatum: datum,
+        etappes: [],
+        deelnemers: []
+      };
+
+      const races = getRaces();
+      races.push(nieuweRace);
+      saveRaces(races);
+
+      // Redirect naar bewerken.html
+      window.location.href = `bewerken.html?id=${id}`;
+    });
+  </script>
+</body>
+</html>
